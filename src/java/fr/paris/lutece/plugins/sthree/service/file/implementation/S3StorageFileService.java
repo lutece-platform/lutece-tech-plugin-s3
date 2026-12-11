@@ -34,7 +34,6 @@
 
 package fr.paris.lutece.plugins.sthree.service.file.implementation;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -652,10 +651,25 @@ public class S3StorageFileService implements IFileStoreServiceProvider
     @Override
     public InputStream getInputStream( String strKey ) throws FileServiceException
     {
-
-        File file = getFile( strKey );
-
-        return new ByteArrayInputStream( file.getPhysicalFile( ).getValue( ) );
+        try
+        {
+            return getS3Client( ).getObject( GetObjectRequest.builder( ).bucket( _s3Bucket ).key( strKey ).build( ) );
+        }
+        catch( S3Exception e )
+        {
+            AppLogService.error( "Erreur chargement du fichier " + strKey, e );
+            throw new FileServiceException( getExceptionByStatusCode( e.statusCode( ) ), e.statusCode( ), e );
+        }
+        catch( SdkClientException e )
+        {
+            AppLogService.error( "Erreur chargement du fichier " + strKey, e );
+            throw new FileServiceException( ERROR_503, 503, e );
+        }
+        catch( URISyntaxException e )
+        {
+            AppLogService.error( "Erreur chargement du fichier " + strKey, e );
+            throw new FileServiceException( ERROR_400, 400, e );
+        }
     }
 
     /**
