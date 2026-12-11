@@ -657,17 +657,17 @@ public class S3StorageFileService implements IFileStoreServiceProvider
         }
         catch( S3Exception e )
         {
-            AppLogService.error( "Erreur chargement du fichier " + strKey, e );
+            AppLogService.error( "Error reading the file " + strKey, e );
             throw new FileServiceException( getExceptionByStatusCode( e.statusCode( ) ), e.statusCode( ), e );
         }
         catch( SdkClientException e )
         {
-            AppLogService.error( "Erreur chargement du fichier " + strKey, e );
+            AppLogService.error( "Error reading the file " + strKey, e );
             throw new FileServiceException( ERROR_503, 503, e );
         }
         catch( URISyntaxException e )
         {
-            AppLogService.error( "Erreur chargement du fichier " + strKey, e );
+            AppLogService.error( "Error reading the file " + strKey, e );
             throw new FileServiceException( ERROR_400, 400, e );
         }
     }
