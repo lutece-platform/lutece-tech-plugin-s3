@@ -107,6 +107,8 @@ public class S3StorageFileServiceProducer
      *            the request timeout in seconds
      * @param strConnectionTimeout
      *            the connection timeout in seconds
+     * @param strExpectContinue
+     *            false to send uploads without waiting for a "100 Continue"
      * @return the S3 file store service provider
      */
     @Produces
@@ -123,7 +125,8 @@ public class S3StorageFileServiceProducer
             @ConfigProperty( name = "s3ProxyHost" ) Optional<String> strProxyHost, @ConfigProperty( name = "s3ProxyUsername" ) Optional<String> strProxyUsername,
             @ConfigProperty( name = "s3ProxyPassword" ) Optional<String> strProxyPassword,
             @ConfigProperty( name = "s3RequestTimeout" ) Optional<String> strRequestTimeout,
-            @ConfigProperty( name = "s3ConnectionTimeout" ) Optional<String> strConnectionTimeout )
+            @ConfigProperty( name = "s3ConnectionTimeout" ) Optional<String> strConnectionTimeout,
+            @ConfigProperty( name = "s3ExpectContinue" ) Optional<String> strExpectContinue )
     {
         S3StorageFileService service = new S3StorageFileService( CdiHelper.getReference( IFileDownloadUrlService.class, strDownloadServiceName ),
                 CdiHelper.getReference( IFileRBACService.class, strRbacServiceName ), strUrl.orElse( "" ), strBucket.orElse( "" ), strKey.orElse( "" ),
@@ -131,6 +134,7 @@ public class S3StorageFileServiceProducer
                 strChecksumAlgorithm.orElse( "" ), strProxyHost.orElse( "" ), strProxyUsername.orElse( "" ), strProxyPassword.orElse( "" ),
                 strRequestTimeout.orElse( "" ), strConnectionTimeout.orElse( "" ) );
         service.setName( PROVIDER_NAME );
+        service.setExpectContinue( strExpectContinue.orElse( "" ) );
 
         return service;
     }
