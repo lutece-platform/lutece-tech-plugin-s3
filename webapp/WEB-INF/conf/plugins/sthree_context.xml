@@ -32,5 +32,6 @@
         <constructor-arg name="s3ConnectionTimeout" value="${s3ConnectionTimeout}" />
 
         <property name="name" value="s3StorageFileService" />
+        <property name="expectContinue" value="${s3ExpectContinue:}" />
     </bean>
 </beans>

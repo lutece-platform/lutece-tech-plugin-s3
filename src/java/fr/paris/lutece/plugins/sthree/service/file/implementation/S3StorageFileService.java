@@ -52,8 +52,13 @@ import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.services.s3.model.ChecksumAlgorithm;
 import software.amazon.awssdk.services.s3.model.ChecksumMode;
 import software.amazon.awssdk.core.exception.SdkClientException;
+import software.amazon.awssdk.core.interceptor.Context;
+import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
+import software.amazon.awssdk.core.interceptor.ExecutionInterceptor;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.http.SdkHttpRequest;
+import software.amazon.awssdk.http.apache.ApacheHttpClient;
 import software.amazon.awssdk.http.urlconnection.ProxyConfiguration;
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient.Builder;
@@ -110,6 +115,7 @@ public class S3StorageFileService implements IFileStoreServiceProvider
 
     private final long _s3RequestTimeout;
     private final long _s3ConnectionTimeout;
+    private boolean _s3ExpectContinue = true;
 
     private static final String ERROR_400 = "sthree.errormessage.400.badrequest";
     private static final String ERROR_401 = "sthree.errormessage.401.unauthorized";
@@ -232,7 +238,8 @@ public class S3StorageFileService implements IFileStoreServiceProvider
             .forcePathStyle( _s3ForcePathStyle )
             .region( _s3Region );
 
-            if ( !_s3ProxyHost.isEmpty() && !_s3ProxyUsername.isEmpty() && !_s3ProxyPassword.isEmpty())
+            boolean bProxy = !_s3ProxyHost.isEmpty() && !_s3ProxyUsername.isEmpty() && !_s3ProxyPassword.isEmpty();
+            if ( bProxy )
             {
                 ProxyConfiguration proxy = ProxyConfiguration.builder( )
                 .endpoint( new URI( _s3ProxyHost ) )
@@ -244,16 +251,24 @@ public class S3StorageFileService implements IFileStoreServiceProvider
 
                 s3ClientBuilder.httpClientBuilder( httpClient );
             }
-            if ( _s3RequestTimeout != 0 )
+            else if ( !_s3ExpectContinue )
             {
-                //httpClient.socketTimeout(Duration.ofSeconds( _s3RequestTimeout ));
-                s3ClientBuilder.overrideConfiguration(b -> b.apiCallAttemptTimeout( Duration.ofSeconds( _s3RequestTimeout )));
+                s3ClientBuilder.httpClientBuilder( ApacheHttpClient.builder( ).expectContinueEnabled( false ) );
             }
-            if ( _s3ConnectionTimeout != 0 )
-            {
-                //httpClient.connectionTimeout(Duration.ofSeconds( _s3ConnectionTimeout ));
-                s3ClientBuilder.overrideConfiguration(b -> b.apiCallTimeout( Duration.ofSeconds( _s3ConnectionTimeout )));
-            }
+            s3ClientBuilder.overrideConfiguration( b -> {
+                if ( !_s3ExpectContinue )
+                {
+                    b.addExecutionInterceptor( new NoExpectContinueInterceptor( ) );
+                }
+                if ( _s3RequestTimeout != 0 )
+                {
+                    b.apiCallAttemptTimeout( Duration.ofSeconds( _s3RequestTimeout ) );
+                }
+                if ( _s3ConnectionTimeout != 0 )
+                {
+                    b.apiCallTimeout( Duration.ofSeconds( _s3ConnectionTimeout ) );
+                }
+            } );
 
             setS3Client( s3ClientBuilder.build() );
         }
@@ -575,6 +590,33 @@ public class S3StorageFileService implements IFileStoreServiceProvider
     public void setName( String strName )
     {
         _strName = strName;
+    }
+
+    /**
+     * Sets whether uploads ask the server for a "100 Continue" before sending the content. Some S3 compatible servers never answer it, and each
+     * upload then waits for the client timeout.
+     *
+     * @param strExpectContinue
+     *            false to send the content at once; any other value keeps the default of the SDK
+     */
+    public void setExpectContinue( String strExpectContinue )
+    {
+        _s3ExpectContinue = strExpectContinue == null || !"false".equalsIgnoreCase( strExpectContinue.trim( ) );
+    }
+
+    /**
+     * Removes the Expect header the SDK adds to uploads.
+     */
+    private static final class NoExpectContinueInterceptor implements ExecutionInterceptor
+    {
+        /**
+         * {@inheritDoc}
+         */
+        @Override
+        public SdkHttpRequest modifyHttpRequest( Context.ModifyHttpRequest context, ExecutionAttributes executionAttributes )
+        {
+            return context.httpRequest( ).toBuilder( ).removeHeader( "Expect" ).build( );
+        }
     }
 
     /**
